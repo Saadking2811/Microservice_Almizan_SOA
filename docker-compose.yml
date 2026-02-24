@@ -1,0 +1,46 @@
+version: '3.9'
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: almizan-postgres
+    env_file:
+      - ./auth-service/.env.docker
+    ports:
+      - "5433:5432"
+    volumes:
+      - almizan-pgdata:/var/lib/postgresql/data
+    networks:
+      - almizan
+
+  gateway:
+    build: ./Backend
+    container_name: almizan-gateway
+    env_file:
+      - ./Backend/.env.docker
+    ports:
+      - "3000:3000"
+    depends_on:
+      - auth-service
+    networks:
+      - almizan
+
+  auth-service:
+    build: ./auth-service
+    container_name: almizan-auth
+    env_file:
+      - ./auth-service/.env.docker
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+    networks:
+      - almizan
+
+volumes:
+  almizan-pgdata:
+
+networks:
+  almizan:
+    driver: bridge
