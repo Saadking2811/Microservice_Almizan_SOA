@@ -23,6 +23,7 @@ services:
       - "3000:3000"
     depends_on:
       - auth-service
+      - user-service
     networks:
       - almizan
 
@@ -35,6 +36,28 @@ services:
       - "3001:3001"
     depends_on:
       - postgres
+    networks:
+      - almizan
+
+  user-service:
+    build: ./user-service
+    container_name: almizan-users
+    environment:
+      - PORT=3002
+      - ENVIRONMENT=development
+      - LOG_LEVEL=debug
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASSWORD=admin123
+      - DB_NAME=almizan_users
+      - DB_SSLMODE=disable
+      - AUTH_SVC_URL=http://auth-service:3001
+    ports:
+      - "3002:3002"
+    depends_on:
+      - postgres
+      - auth-service
     networks:
       - almizan
 
