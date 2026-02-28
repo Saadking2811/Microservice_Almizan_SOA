@@ -1,0 +1,662 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model commission_memberships {
+  id                    String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id               String          @db.Uuid
+  organization_id       String?         @db.Uuid
+  ao_id                 String?         @db.Uuid
+  commission_type       commission_type
+  designation_reference String?         @db.VarChar(255)
+  is_president          Boolean         @default(false)
+  is_rapporteur         Boolean         @default(false)
+  has_crypto_key        Boolean         @default(false)
+  is_active             Boolean         @default(true)
+  valid_from            DateTime        @default(dbgenerated("CURRENT_DATE")) @db.Date
+  valid_until           DateTime?       @db.Date
+  created_at            DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime        @default(now()) @db.Timestamptz(6)
+  organizations         organizations?  @relation(fields: [organization_id], references: [id], onUpdate: NoAction)
+  users                 users           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, commission_type, ao_id], map: "uq_user_commission_ao")
+  @@index([user_id, commission_type], map: "idx_commission_active", where: raw("(is_active = true)"))
+  @@index([ao_id], map: "idx_commission_ao_id", where: raw("(ao_id IS NOT NULL)"))
+  @@index([ao_id, commission_type], map: "idx_commission_ao_type", where: raw("((ao_id IS NOT NULL) AND (is_active = true))"))
+  @@index([commission_type], map: "idx_commission_type")
+  @@index([user_id], map: "idx_commission_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model data_consents {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String       @db.Uuid
+  consent_type   consent_type
+  is_granted     Boolean
+  legal_basis    String       @default("Art.7 Loi 18-07")
+  policy_version String       @db.VarChar(100)
+  ip_address     String?      @db.Inet
+  user_agent     String?
+  granted_at     DateTime     @default(now()) @db.Timestamptz(6)
+  revoked_at     DateTime?    @db.Timestamptz(6)
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  users          users        @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([user_id, consent_type, granted_at(sort: Desc)], map: "idx_consents_active", where: raw("(revoked_at IS NULL)"))
+  @@index([user_id, consent_type], map: "idx_consents_type")
+  @@index([user_id], map: "idx_consents_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model device_tokens {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String          @db.Uuid
+  token        String          @unique
+  platform     device_platform
+  device_name  String?         @db.VarChar(255)
+  device_model String?         @db.VarChar(100)
+  is_active    Boolean         @default(true)
+  last_used_at DateTime?       @db.Timestamptz(6)
+  created_at   DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime        @default(now()) @db.Timestamptz(6)
+  users        users           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_device_tokens_active", where: raw("(is_active = true)"))
+  @@index([user_id], map: "idx_device_tokens_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model gdpr_requests {
+  id                                      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                 String              @db.Uuid
+  request_type                            gdpr_request_type
+  status                                  gdpr_request_status @default(PENDING)
+  request_details                         String?
+  response_details                        String?
+  processed_by                            String?             @db.Uuid
+  requested_at                            DateTime            @default(now()) @db.Timestamptz(6)
+  deadline_at                             DateTime?           @db.Timestamptz(6)
+  completed_at                            DateTime?           @db.Timestamptz(6)
+  created_at                              DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at                              DateTime            @default(now()) @db.Timestamptz(6)
+  users_gdpr_requests_processed_byTousers users?              @relation("gdpr_requests_processed_byTousers", fields: [processed_by], references: [id], onUpdate: NoAction)
+  users_gdpr_requests_user_idTousers      users               @relation("gdpr_requests_user_idTousers", fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([deadline_at], map: "idx_gdpr_deadline", where: raw("(status = ANY (ARRAY['PENDING'::gdpr_request_status, 'PROCESSING'::gdpr_request_status]))"))
+  @@index([status], map: "idx_gdpr_status")
+  @@index([user_id], map: "idx_gdpr_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model notification_deliveries {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notification_id String           @db.Uuid
+  channel         delivery_channel
+  status          delivery_status  @default(PENDING)
+  retry_count     Int              @default(0)
+  failure_reason  String?
+  sent_at         DateTime?        @db.Timestamptz(6)
+  read_at         DateTime?        @db.Timestamptz(6)
+  failed_at       DateTime?        @db.Timestamptz(6)
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  notifications   notifications    @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([notification_id, channel], map: "uq_notification_channel")
+  @@index([notification_id], map: "idx_deliveries_notification_id")
+  @@index([status, retry_count], map: "idx_deliveries_retry", where: raw("(status = 'FAILED'::delivery_status)"))
+  @@index([status], map: "idx_deliveries_status")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model notification_preferences {
+  user_id           String            @db.Uuid
+  notification_type notification_type
+  in_app_enabled    Boolean           @default(true)
+  push_enabled      Boolean           @default(true)
+  sms_enabled       Boolean           @default(false)
+  email_enabled     Boolean           @default(true)
+  updated_at        DateTime          @default(now()) @db.Timestamptz(6)
+  users             users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, notification_type])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model notifications {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                    @db.Uuid
+  notification_type       notification_type
+  title                   String                    @db.VarChar(255)
+  message                 String
+  metadata                Json?
+  reference_id            String?                   @db.Uuid
+  reference_type          reference_type?
+  status                  notification_status       @default(UNREAD)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  notification_deliveries notification_deliveries[]
+  users                   users                     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([created_at(sort: Desc)], map: "idx_notifications_created")
+  @@index([user_id, status], map: "idx_notifications_status")
+  @@index([notification_type], map: "idx_notifications_type")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_notifications_unread", where: raw("(status = 'UNREAD'::notification_status)"))
+  @@index([user_id], map: "idx_notifications_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model oe_profile_extension {
+  user_id              String   @id @db.Uuid
+  position_in_company  String?  @db.VarChar(100)
+  delegation_authority Boolean  @default(false)
+  delegation_reference String?  @db.VarChar(255)
+  updated_at           DateTime @default(now()) @db.Timestamptz(6)
+  users                users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model oe_verification {
+  organization_id          String              @id @db.Uuid
+  nif_verified             Boolean             @default(false)
+  nis_verified             Boolean             @default(false)
+  rc_verified              Boolean             @default(false)
+  cnas_compliance          Boolean             @default(false)
+  casnos_compliance        Boolean             @default(false)
+  extrait_role_valid       Boolean             @default(false)
+  government_api_responses Json?
+  overall_status           verification_status @default(PENDING)
+  verified_by              String?             @db.Uuid
+  last_verified_at         DateTime?           @db.Timestamptz(6)
+  updated_at               DateTime            @default(now()) @db.Timestamptz(6)
+  organizations            organizations       @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users                    users?              @relation(fields: [verified_by], references: [id], onUpdate: NoAction)
+
+  @@index([overall_status], map: "idx_oe_verification_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model organization_documents {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id   String            @db.Uuid
+  document_type     org_document_type
+  file_reference    String            @unique @db.VarChar(255)
+  original_filename String            @db.VarChar(255)
+  file_size_bytes   Int
+  mime_type         String            @db.VarChar(100)
+  ocr_status        ocr_status        @default(PENDING)
+  ocr_result        Json?
+  issue_date        DateTime?         @db.Date
+  expires_at        DateTime?         @db.Date
+  is_expired        Boolean           @default(false)
+  is_verified       Boolean           @default(false)
+  verified_by       String?           @db.Uuid
+  verified_at       DateTime?         @db.Timestamptz(6)
+  uploaded_at       DateTime          @default(now()) @db.Timestamptz(6)
+  created_at        DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime          @default(now()) @db.Timestamptz(6)
+  organizations     organizations     @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users             users?            @relation(fields: [verified_by], references: [id], onUpdate: NoAction)
+
+  @@index([organization_id, document_type, is_expired], map: "idx_org_docs_cnas_casnos", where: raw("(document_type = ANY (ARRAY['CNAS'::org_document_type, 'CASNOS'::org_document_type]))"))
+  @@index([is_expired], map: "idx_org_docs_expired", where: raw("(is_expired = true)"))
+  @@index([expires_at], map: "idx_org_docs_expiry_date", where: raw("(expires_at IS NOT NULL)"))
+  @@index([ocr_status], map: "idx_org_docs_ocr_status")
+  @@index([organization_id], map: "idx_org_docs_org_id")
+  @@index([organization_id, document_type], map: "idx_org_docs_type")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model organizations {
+  id                                        String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                                      String                   @db.VarChar(255)
+  org_type                                  org_type
+  nif                                       String?                  @unique @db.VarChar(50)
+  nis                                       String?                  @unique @db.VarChar(50)
+  rc                                        String?                  @db.VarChar(100)
+  address                                   String?
+  wilaya                                    String?                  @db.VarChar(100)
+  phone                                     String?                  @db.VarChar(50)
+  official_email                            String?                  @db.VarChar(255)
+  website                                   String?                  @db.VarChar(255)
+  is_verified                               Boolean                  @default(false)
+  verified_by                               String?                  @db.Uuid
+  verified_at                               DateTime?                @db.Timestamptz(6)
+  govt_api_response                         Json?
+  is_national                               Boolean                  @default(false)
+  capital_majority_national                 Boolean                  @default(false)
+  is_blacklisted                            Boolean                  @default(false)
+  blacklist_reason                          String?
+  blacklisted_by                            String?                  @db.Uuid
+  blacklisted_at                            DateTime?                @db.Timestamptz(6)
+  created_at                                DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                DateTime                 @default(now()) @db.Timestamptz(6)
+  commission_memberships                    commission_memberships[]
+  oe_verification                           oe_verification?
+  organization_documents                    organization_documents[]
+  users_organizations_blacklisted_byTousers users?                   @relation("organizations_blacklisted_byTousers", fields: [blacklisted_by], references: [id], onUpdate: NoAction)
+  users_organizations_verified_byTousers    users?                   @relation("organizations_verified_byTousers", fields: [verified_by], references: [id], onUpdate: NoAction)
+  user_organizations                        user_organizations[]
+  user_roles                                user_roles[]
+
+  @@index([id], map: "idx_organizations_eligible", where: raw("((is_verified = true) AND (is_blacklisted = false))"))
+  @@index([is_blacklisted], map: "idx_organizations_is_blacklisted")
+  @@index([is_verified], map: "idx_organizations_is_verified")
+  @@index([org_type], map: "idx_organizations_org_type")
+  @@index([wilaya], map: "idx_organizations_wilaya")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model permissions {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String             @unique @db.VarChar(100)
+  resource         String             @db.VarChar(100)
+  action           permission_action
+  description      String?
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model role_permissions {
+  role_id       String      @db.Uuid
+  permission_id String      @db.Uuid
+  granted_at    DateTime    @default(now()) @db.Timestamptz(6)
+  permissions   permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles         roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id], map: "idx_role_permissions_permission_id")
+  @@index([role_id], map: "idx_role_permissions_role_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model roles {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             system_role        @unique
+  description      String?
+  is_system_role   Boolean            @default(true)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+  user_roles       user_roles[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model sc_profile_extension {
+  user_id              String   @id @db.Uuid
+  administrative_grade String?  @db.VarChar(100)
+  delegation_reference String?  @db.VarChar(255)
+  ministry_code        String?  @db.VarChar(100)
+  updated_at           DateTime @default(now()) @db.Timestamptz(6)
+  users                users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model user_audit_log {
+  id                                       String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                  String       @db.Uuid
+  performed_by                             String       @db.Uuid
+  action                                   audit_action
+  source_service                           audit_source
+  ip_address                               String?      @db.Inet
+  user_agent                               String?
+  old_values                               Json?
+  new_values                               Json?
+  change_reason                            String?
+  created_at                               DateTime     @default(now()) @db.Timestamptz(6)
+  users_user_audit_log_performed_byTousers users        @relation("user_audit_log_performed_byTousers", fields: [performed_by], references: [id], onUpdate: NoAction)
+  users_user_audit_log_user_idTousers      users        @relation("user_audit_log_user_idTousers", fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([action], map: "idx_audit_action")
+  @@index([created_at(sort: Desc)], map: "idx_audit_created_at")
+  @@index([ip_address], map: "idx_audit_ip")
+  @@index([performed_by], map: "idx_audit_performed_by")
+  @@index([source_service], map: "idx_audit_source")
+  @@index([user_id], map: "idx_audit_user_id")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_audit_user_timeline")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model user_documents {
+  id                                      String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                 String             @db.Uuid
+  document_type                           user_document_type
+  file_reference                          String             @unique @db.VarChar(255)
+  original_filename                       String             @db.VarChar(255)
+  file_size_bytes                         Int
+  mime_type                               String             @db.VarChar(100)
+  ocr_status                              ocr_status         @default(PENDING)
+  ocr_result                              Json?
+  issue_date                              DateTime?          @db.Date
+  expires_at                              DateTime?          @db.Date
+  is_expired                              Boolean            @default(false)
+  is_verified                             Boolean            @default(false)
+  verified_by                             String?            @db.Uuid
+  verified_at                             DateTime?          @db.Timestamptz(6)
+  uploaded_at                             DateTime           @default(now()) @db.Timestamptz(6)
+  created_at                              DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at                              DateTime           @default(now()) @db.Timestamptz(6)
+  users_user_documents_user_idTousers     users              @relation("user_documents_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_user_documents_verified_byTousers users?             @relation("user_documents_verified_byTousers", fields: [verified_by], references: [id], onUpdate: NoAction)
+
+  @@index([is_expired], map: "idx_user_docs_expired", where: raw("(is_expired = true)"))
+  @@index([expires_at], map: "idx_user_docs_expiry_date", where: raw("(expires_at IS NOT NULL)"))
+  @@index([ocr_status], map: "idx_user_docs_ocr_status")
+  @@index([user_id, document_type], map: "idx_user_docs_type")
+  @@index([user_id], map: "idx_user_docs_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model user_organizations {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id         String        @db.Uuid
+  organization_id String        @db.Uuid
+  role_in_org     String        @db.VarChar(50)
+  is_primary      Boolean       @default(false)
+  is_active       Boolean       @default(true)
+  joined_at       DateTime      @default(now()) @db.Timestamptz(6)
+  left_at         DateTime?     @db.Timestamptz(6)
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  organizations   organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users           users         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, is_primary], map: "uq_user_primary_org")
+  @@index([user_id, organization_id], map: "idx_user_organizations_active", where: raw("(is_active = true)"))
+  @@index([organization_id], map: "idx_user_organizations_org_id")
+  @@index([user_id], map: "idx_user_organizations_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model user_preferences {
+  user_id               String       @id @db.Uuid
+  language              app_language @default(FR)
+  timezone              String       @default("Africa/Algiers") @db.VarChar(50)
+  ui_theme              ui_theme     @default(SYSTEM)
+  notifications_enabled Boolean      @default(true)
+  extra_preferences     Json?
+  updated_at            DateTime     @default(now()) @db.Timestamptz(6)
+  users                 users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model user_roles {
+  id                                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                             String         @db.Uuid
+  role_id                             String         @db.Uuid
+  assigned_by                         String         @db.Uuid
+  organization_id                     String?        @db.Uuid
+  is_active                           Boolean        @default(true)
+  assignment_reason                   String?
+  assigned_at                         DateTime       @default(now()) @db.Timestamptz(6)
+  expires_at                          DateTime?      @db.Timestamptz(6)
+  created_at                          DateTime       @default(now()) @db.Timestamptz(6)
+  users_user_roles_assigned_byTousers users          @relation("user_roles_assigned_byTousers", fields: [assigned_by], references: [id], onUpdate: NoAction)
+  organizations                       organizations? @relation(fields: [organization_id], references: [id], onUpdate: NoAction)
+  roles                               roles          @relation(fields: [role_id], references: [id], onUpdate: NoAction)
+  users_user_roles_user_idTousers     users          @relation("user_roles_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, role_id, organization_id], map: "uq_user_role_org")
+  @@index([user_id], map: "idx_user_roles_active", where: raw("(is_active = true)"))
+  @@index([expires_at], map: "idx_user_roles_expiry", where: raw("(expires_at IS NOT NULL)"))
+  @@index([role_id], map: "idx_user_roles_role_id")
+  @@index([user_id], map: "idx_user_roles_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model users {
+  id                                                String                     @id @db.Uuid
+  first_name                                        String                     @db.VarChar(50)
+  last_name                                         String                     @db.VarChar(50)
+  phone_number                                      String?                    @db.VarChar(20)
+  gender                                            user_gender?
+  date_of_birth                                     DateTime?                  @db.Date
+  wilaya                                            String?                    @db.VarChar(100)
+  address                                           String?
+  avatar_url                                        String?                    @db.VarChar(255)
+  status                                            user_status                @default(PENDING_VERIFICATION)
+  is_verified                                       Boolean                    @default(false)
+  is_anonymized                                     Boolean                    @default(false)
+  anonymized_at                                     DateTime?                  @db.Timestamptz(6)
+  last_active_at                                    DateTime?                  @db.Timestamptz(6)
+  registration_type                                 registration_type
+  created_by_admin                                  String?                    @db.Uuid
+  created_at                                        DateTime                   @default(now()) @db.Timestamptz(6)
+  updated_at                                        DateTime                   @default(now()) @db.Timestamptz(6)
+  deleted_at                                        DateTime?                  @db.Timestamptz(6)
+  commission_memberships                            commission_memberships[]
+  data_consents                                     data_consents[]
+  device_tokens                                     device_tokens[]
+  gdpr_requests_gdpr_requests_processed_byTousers   gdpr_requests[]            @relation("gdpr_requests_processed_byTousers")
+  gdpr_requests_gdpr_requests_user_idTousers        gdpr_requests[]            @relation("gdpr_requests_user_idTousers")
+  notification_preferences                          notification_preferences[]
+  notifications                                     notifications[]
+  oe_profile_extension                              oe_profile_extension?
+  oe_verification                                   oe_verification[]
+  organization_documents                            organization_documents[]
+  organizations_organizations_blacklisted_byTousers organizations[]            @relation("organizations_blacklisted_byTousers")
+  organizations_organizations_verified_byTousers    organizations[]            @relation("organizations_verified_byTousers")
+  sc_profile_extension                              sc_profile_extension?
+  user_audit_log_user_audit_log_performed_byTousers user_audit_log[]           @relation("user_audit_log_performed_byTousers")
+  user_audit_log_user_audit_log_user_idTousers      user_audit_log[]           @relation("user_audit_log_user_idTousers")
+  user_documents_user_documents_user_idTousers      user_documents[]           @relation("user_documents_user_idTousers")
+  user_documents_user_documents_verified_byTousers  user_documents[]           @relation("user_documents_verified_byTousers")
+  user_organizations                                user_organizations[]
+  user_preferences                                  user_preferences?
+  user_roles_user_roles_assigned_byTousers          user_roles[]               @relation("user_roles_assigned_byTousers")
+  user_roles_user_roles_user_idTousers              user_roles[]               @relation("user_roles_user_idTousers")
+  users                                             users?                     @relation("usersTousers", fields: [created_by_admin], references: [id], onUpdate: NoAction)
+  other_users                                       users[]                    @relation("usersTousers")
+
+  @@index([id], map: "idx_users_active", where: raw("((deleted_at IS NULL) AND (status = 'ACTIVE'::user_status))"))
+  @@index([deleted_at], map: "idx_users_deleted_at", where: raw("(deleted_at IS NULL)"))
+  @@index([is_verified], map: "idx_users_is_verified")
+  @@index([registration_type], map: "idx_users_registration")
+  @@index([status], map: "idx_users_status")
+}
+
+enum app_language {
+  AR
+  FR
+}
+
+enum audit_action {
+  PROFILE_CREATED
+  PROFILE_UPDATED
+  ROLE_ASSIGNED
+  ROLE_REVOKED
+  DOC_UPLOADED
+  DOC_VERIFIED
+  ORG_JOINED
+  ORG_LEFT
+  ACCOUNT_SUSPENDED
+  ACCOUNT_ACTIVATED
+  DATA_ANONYMIZED
+  CONSENT_GRANTED
+  CONSENT_REVOKED
+  GDPR_REQUEST
+}
+
+enum audit_source {
+  MS_USER
+  MS_AUTH
+  MS_AO
+  MS_SOUMISSION
+  SYSTEM
+  IA
+}
+
+enum commission_type {
+  CIM
+  COE
+  CM
+}
+
+enum consent_type {
+  DATA_PROCESSING
+  PROFILING
+  THIRD_PARTY_SHARE
+  NEWSLETTER
+}
+
+enum delivery_channel {
+  IN_APP
+  PUSH
+  SMS
+  EMAIL
+}
+
+enum delivery_status {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+enum device_platform {
+  ANDROID
+  WEB
+}
+
+enum gdpr_request_status {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+enum gdpr_request_type {
+  ACCESS
+  RECTIFICATION
+  ERASURE
+  PORTABILITY
+  OPPOSITION
+}
+
+enum notification_status {
+  UNREAD
+  READ
+  ARCHIVED
+}
+
+enum notification_type {
+  NEW_AO
+  Q_REPONSE
+  ATTRIBUTION_PROV
+  ATTRIBUTION_DEF
+  RECOURS_STATUS
+  VISA_DELIVRE
+  DOC_EXPIRE
+  DEADLINE_APPROCHE
+  SYSTEME
+}
+
+enum ocr_status {
+  PENDING
+  PROCESSING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum org_document_type {
+  RC
+  NIF_ATTESTATION
+  NIS_ATTESTATION
+  CNAS
+  CASNOS
+  EXTRAIT_ROLE
+  PROBITE
+  BILAN_FINANCIER
+  REF_TECHNIQUE
+  AUTRE
+}
+
+enum org_type {
+  EPA
+  EPIC
+  MINISTERE
+  WILAYA
+  APC
+  EPE
+  PRIVE
+  START_UP
+}
+
+enum permission_action {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  APPROVE
+  SUBMIT
+  EVALUATE
+  SIGN
+}
+
+enum reference_type {
+  AO
+  MARCHE
+  RECOURS
+  VISA
+  DOCUMENT
+}
+
+enum registration_type {
+  SELF_REGISTERED
+  ADMIN_CREATED
+}
+
+enum system_role {
+  SC
+  OE
+  CIM_MEMBER
+  COE_MEMBER
+  CM_MEMBER
+  ADM
+  PUB
+}
+
+enum ui_theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum user_document_type {
+  CIN
+  PASSEPORT
+  DIPLOME
+  SIGNATURE_ELEC
+  AUTRE
+}
+
+enum user_gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum user_status {
+  PENDING_VERIFICATION
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum verification_status {
+  PENDING
+  PARTIAL
+  COMPLETE
+  REJECTED
+}
